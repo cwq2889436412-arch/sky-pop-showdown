@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sky Pop Showdown — Booth Mini Game</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#071a33,#0b3a6e 55%,#7ec8ff);color:#fff;min-height:100vh;overflow:hidden}
+  .wrap{max-width:980px;margin:0 auto;padding:18px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  h1{margin:0;font-size:clamp(28px,5vw,52px);letter-spacing:.5px} .sub{opacity:.9;margin-top:4px}
+  .hud{display:flex;gap:10px;flex-wrap:wrap} .pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 14px;font-weight:700;backdrop-filter:blur(6px)}
+  #arena{position:relative;height:min(62vh,560px);min-height:380px;margin-top:16px;border-radius:28px;background:radial-gradient(circle at 20% 15%,rgba(255,255,255,.35),transparent 28%),radial-gradient(circle at 85% 25%,rgba(255,255,255,.28),transparent 24%),linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.4);overflow:hidden;cursor:crosshair;touch-action:manipulation}
+  .cloud{position:absolute;background:rgba(255,255,255,.85);border-radius:999px;filter:blur(.2px);opacity:.75;animation:drift linear infinite}
+  @keyframes drift{from{transform:translateX(-140px)}to{transform:translateX(1100px)}}
+  .target{position:absolute;border:0;border-radius:50%;cursor:pointer;display:grid;place-items:center;font-weight:900;color:#07325e;box-shadow:0 12px 28px rgba(0,0,0,.28),inset 0 -10px 18px rgba(0,0,0,.12);animation:pop .16s ease-out}
+  @keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
+  .orb{background:radial-gradient(circle at 32% 28%,#fff,#8be9ff 38%,#1493ff 78%)}
+  .gold{background:radial-gradient(circle at 32% 28%,#fffbe6,#ffe45e 42%,#ff9d00 80%);color:#6b3a00}
+  .storm{background:radial-gradient(circle at 32% 28%,#cfd8e3,#526173 45%,#1c2735 82%);color:#fff}
+  .float{position:absolute;font-weight:900;text-shadow:0 2px 8px rgba(0,0,0,.45);pointer-events:none;animation:rise .8s ease-out forwards}
+  @keyframes rise{to{transform:translateY(-54px);opacity:0}}
+  .bar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:14px;flex-wrap:wrap}
+  button.main{background:#fff;color:#07325e;border:0;border-radius:999px;padding:14px 26px;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+  button.main:active{transform:scale(.98)} .hint{opacity:.92}
+  #overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:rgba(4,25,52,.38);backdrop-filter:blur(3px)}
+  #overlay .card{max-width:560px} #overlay h2{font-size:clamp(30px,6vw,56px);margin:0 0 8px} #overlay p{font-size:18px;line-height:1.5}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>☁️ Sky Pop Showdown</h1><div class="sub">45 seconds. Pop sky orbs, chain combos, dodge storm clouds.</div></div>
+    <div class="hud">
+      <span class="pill">⏱ <span id="time">45</span>s</span>
+      <span class="pill">⭐ <span id="score">0</span></span>
+      <span class="pill">🔥 Combo ×<span id="combo">1</span></span>
+      <span class="pill">🏆 Best <span id="best">0</span></span>
+    </div>
+  </header>
+
+  <main id="arena" aria-label="Sky Pop Showdown game arena">
+    <div id="overlay"><div class="card">
+      <h2 id="ovTitle">Ready to pop?</h2>
+      <p id="ovText">Blue orb +10 · Golden orb +50 · Storm cloud −30 and breaks your combo.<br>Every 5 pops in a row raises your multiplier. Booth rules: one run, bragging rights forever.</p>
+      <button class="main" id="startBtn">▶ Start 45s run</button>
+    </div></div>
+  </main>
+
+  <div class="bar">
+    <span class="hint">Mouse / touch friendly · Press <b>Space</b> to start · Accuracy <b id="acc">—</b></span>
+    <button class="main" id="againBtn">↻ Restart</button>
+  </div>
+</div>
+<script>
+"use strict";
+const arena=document.getElementById('arena'),overlay=document.getElementById('overlay');
+const el=id=>document.getElementById(id);
+let playing=false,score=0,combo=1,streak=0,timeLeft=45,hits=0,shots=0,timer=null,spawner=null;
+let best=0; try{best=+localStorage.getItem('sky-pop-best')||0}catch(e){}
+el('best').textContent=best;
+for(let i=0;i<7;i++){const c=document.createElement('div');c.className='cloud';const w=90+Math.random()*130;c.style.width=w+'px';c.style.height=(w*.32)+'px';c.style.top=(Math.random()*78)+'%';c.style.left='-150px';c.style.animationDuration=(26+Math.random()*30)+'s';c.style.animationDelay=(-Math.random()*30)+'s';arena.appendChild(c)}
+function hud(){el('time').textContent=timeLeft;el('score').textContent=score;el('combo').textContent=combo;el('acc').textContent=shots?Math.round(hits/shots*100)+'%':'—'}
+function floatText(x,y,text,color){const f=document.createElement('div');f.className='float';f.textContent=text;f.style.left=x+'px';f.style.top=y+'px';f.style.color=color;arena.appendChild(f);setTimeout(()=>f.remove(),820)}
+function spawn(){
+  if(!playing)return;
+  const r=Math.random(),kind=r<.14?'gold':(r<.30?'storm':'orb');
+  const size=kind==='gold'?58:64+Math.random()*34;
+  const b=document.createElement('button');b.className='target '+kind;b.setAttribute('aria-label',kind);
+  b.textContent=kind==='gold'?'★':kind==='storm'?'⚡':'●';
+  b.style.width=b.style.height=size+'px';b.style.fontSize=(size*.42)+'px';
+  b.style.left=(Math.random()*Math.max(10,arena.clientWidth-size-12)+6)+'px';
+  b.style.top=(Math.random()*Math.max(10,arena.clientHeight-size-12)+6)+'px';
+  const life=Math.max(620,1250-(45-timeLeft)*13);
+  const kill=setTimeout(()=>{if(b.isConnected){b.remove();if(kind!=='storm'){streak=0;combo=1;hud()}}},life);
+  b.addEventListener('pointerdown',e=>{
+    e.stopPropagation();if(!playing)return;clearTimeout(kill);shots++;
+    const rect=arena.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    if(kind==='storm'){score=Math.max(0,score-30);streak=0;combo=1;floatText(x,y,'−30 ⚡','#ffd2d2')}
+    else{hits++;streak++;combo=1+Math.floor(streak/5);const pts=(kind==='gold'?50:10)*combo;score+=pts;floatText(x,y,'+'+pts+(combo>1?' ×'+combo:''),kind==='gold'?'#ffe45e':'#dff6ff')}
+    b.remove();hud();
+  });
+  arena.appendChild(b);
+}
+arena.addEventListener('pointerdown',()=>{if(playing){shots++;streak=0;combo=1;hud()}});
+function end(){
+  playing=false;clearInterval(timer);clearInterval(spawner);
+  arena.querySelectorAll('.target').forEach(t=>t.remove());
+  if(score>best){best=score;el('best').textContent=best;try{localStorage.setItem('sky-pop-best',best)}catch(e){}}
+  el('ovTitle').textContent='Time! ⭐ '+score;
+  el('ovText').innerHTML='Accuracy <b>'+(shots?Math.round(hits/shots*100):0)+'%</b> · Best <b>'+best+'</b><br>'+(score>=900?'Sky legend. The booth crowd goes wild.':score>=550?'Sharp hands — one more run for the crown?':'Warm-up done. Run it back and chase the gold.');
+  el('startBtn').textContent='▶ Play again';overlay.classList.remove('hidden');hud();
+}
+function start(){
+  score=0;combo=1;streak=0;timeLeft=45;hits=0;shots=0;playing=true;
+  arena.querySelectorAll('.target').forEach(t=>t.remove());
+  overlay.classList.add('hidden');hud();spawn();spawn();
+  clearInterval(timer);clearInterval(spawner);
+  spawner=setInterval(()=>{spawn();if(timeLeft<25&&Math.random()<.55)spawn()},620);
+  timer=setInterval(()=>{timeLeft--;hud();if(timeLeft<=0)end()},1000);
+}
+el('startBtn').addEventListener('click',start);
+el('againBtn').addEventListener('click',start);
+addEventListener('keydown',e=>{if(e.code==='Space'&&!playing){e.preventDefault();start()}});
+hud();
+</script>
+</body>
+</html>
